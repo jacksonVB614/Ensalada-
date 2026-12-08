@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Arma tu ensalada</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f8a26">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4faee;--card:#fff;--tx:#1f2a1c;--mut:#667362;--kiwi:#4f8a26;--sandia:#d93a57;--bd:#dbe7cf}
+@media(prefers-color-scheme:dark){:root{--bg:#131a11;--card:#1c2619;--tx:#eef4ea;--mut:#9aab94;--kiwi:#7cc24a;--sandia:#f26a84;--bd:#2c3a27}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.4 "Avenir Next","Nunito",system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:auto;padding:14px}
+h1{font-size:23px;margin:4px 0 14px}
+h3{margin:0 0 6px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px}
+input{width:100%;font:inherit;font-size:22px;padding:12px;border:2px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx);margin:6px 0}
+input:focus{outline:3px solid var(--kiwi);border-color:var(--kiwi)}
+button{font:inherit;font-weight:600;padding:13px;border:2px solid var(--kiwi);border-radius:12px;background:var(--kiwi);color:#fff;width:100%;margin-top:6px}
+button.sec{background:transparent;color:var(--tx);border-color:var(--bd)}
+button.on{background:var(--sandia);border-color:var(--sandia);color:#fff}
+.row{display:flex;gap:8px}.row>*{flex:1}
+header{display:flex;justify-content:space-between;align-items:center}
+header button{width:auto;margin:0;padding:6px 12px}
+nav{display:flex;gap:6px;margin:10px 0 14px}nav button{margin:0;padding:10px}
+.big{font-size:30px;font-weight:800}
+.mut{color:var(--mut);font-size:14px}
+.mov{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--bd)}
+.mov button{width:auto;margin:0;padding:3px 10px}
+.neg{color:var(--sandia)}
+#err{color:var(--sandia)}
+</style>
+</head>
+<body>
+<main id="login" hidden>
+  <h1>🍓 Arma tu ensalada</h1>
+  <div class="card">
+    <input id="mail" type="email" placeholder="Correo" autocomplete="username">
+    <input id="clave" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <button id="entrar">Entrar</button>
+    <p id="err"></p>
+  </div>
+</main>
+
+<main id="app" hidden>
+  <header><h1>🍓 Arma tu ensalada</h1><button class="sec" id="salir">Salir</button></header>
+  <nav>
+    <button data-t="hoy" class="on">Hoy</button>
+    <button data-t="res" class="sec">Resumen</button>
+    <button data-t="cie" class="sec">Cierre</button>
+  </nav>
+
+  <section id="t-hoy">
+    <div class="card">
+      <h3>Nueva venta</h3>
+      <input id="vm" type="text" inputmode="numeric" placeholder="Monto">
+      <div class="row"><button class="sec q" data-v="3000">$ 3.000</button><button class="sec q" data-v="5000">$ 5.000</button></div>
+      <div class="row"><button data-m="efectivo" class="on">Efectivo</button><button data-m="tarjeta" class="sec">Tarjeta</button></div>
+      <button id="gv">Guardar venta</button>
+    </div>
+    <div class="card">
+      <h3>Nuevo gasto</h3>
+      <input id="gm" type="text" inputmode="numeric" placeholder="Monto">
+      <button id="gg">Guardar gasto</button>
+    </div>
+    <div class="card"><h3>Movimientos de hoy</h3><div id="lista"></div></div>
+  </section>
+
+  <section id="t-res" hidden><div id="resumen"></div></section>
+
+  <section id="t-cie" hidden>
+    <div class="card">
+      <h3>Cierre de caja de hoy</h3>
+      <div class="mut">Efectivo registrado en ventas</div>
+      <div class="big" id="cesp">$ 0</div>
+      <input id="cc" type="text" inputmode="numeric" placeholder="Efectivo contado">
+      <p id="cdif" class="big"></p>
+      <button id="gc">Guardar cierre</button>
+      <p id="cok" class="mut"></p>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, setDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBeMrS_QLQ6a4gSBcx6JLMzEpB_o1BYQzQ",
+  authDomain: "arma-tu-ensalada-7b687.firebaseapp.com",
+  projectId: "arma-tu-ensalada-7b687",
+  storageBucket: "arma-tu-ensalada-7b687.firebasestorage.app",
+  messagingSenderId: "591756780563",
+  appId: "1:591756780563:web:d6d133dafe83f65978cbe6"
+});
+const auth = getAuth(app), db = getFirestore(app);
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const pesos = n => "$ " + Math.round(n).toLocaleString("es-AR");
+const num = v => Number(String(v).replace(/\./g, "").replace(",", "."));
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hoy = () => ymd(new Date());
+const inicioSemana = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return ymd(d); };
+const inicioMes = () => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth(), 1)); };
+
+let datos = [], cierre = null, medio = "efectivo", escuchando = false;
+
+onAuthStateChanged(auth, u => {
+  $("#login").hidden = !!u;
+  $("#app").hidden = !u;
+  if (u && !escuchando) escuchar();
+});
+$("#entrar").onclick = async () => {
+  $("#err").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("#mail").value.trim(), $("#clave").value); }
+  catch { $("#err").textContent = "Correo o contraseña incorrectos. Revisalos e intentá de nuevo."; }
+};
+$("#salir").onclick = () => signOut(auth);
+
+function escuchar() {
+  escuchando = true;
+  const a = inicioSemana(), b = inicioMes(), desde = a < b ? a : b;
+  onSnapshot(query(collection(db, "movimientos"), where("fecha", ">=", desde)),
+    s => { datos = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); },
+    e => alert("No se pudieron leer los datos: " + e.message));
+  onSnapshot(doc(db, "cierres", hoy()), s => { cierre = s.exists() ? s.data() : null; pintar(); });
+}
+
+function sumar(desde) {
+  const r = { vE: 0, vT: 0, g: 0 };
+  datos.filter(m => m.fecha >= desde).forEach(m => {
+    if (m.tipo === "venta") { m.medio === "tarjeta" ? r.vT += m.monto : r.vE += m.monto; }
+    else r.g += m.monto;
+  });
+  r.v = r.vE + r.vT; r.gan = r.v - r.g;
+  return r;
+}
+
+const bloque = (t, r) => `<div class="card"><div class="mut">${t}</div>
+  <div class="big">${pesos(r.gan)}</div><div class="mut">Ganancia</div>
+  <div class="mov"><span>Ventas</span><b>${pesos(r.v)}</b></div>
+  <div class="mov"><span>En efectivo</span><span>${pesos(r.vE)}</span></div>
+  <div class="mov"><span>Con tarjeta</span><span>${pesos(r.vT)}</span></div>
+  <div class="mov"><span>Gastos</span><b class="neg">${pesos(r.g)}</b></div></div>`;
+
+function pintar() {
+  const h = hoy();
+  $("#resumen").innerHTML = bloque("Hoy", sumar(h)) + bloque("Esta semana", sumar(inicioSemana())) + bloque("Este mes", sumar(inicioMes()));
+  const ms = datos.filter(m => m.fecha === h).sort((x, y) => (y.ts?.toMillis?.() ?? Date.now()) - (x.ts?.toMillis?.() ?? Date.now()));
+  $("#lista").innerHTML = ms.length ? ms.map(m =>
+    `<div class="mov"><span>${m.tipo === "venta" ? "Venta · " + m.medio : "Gasto"}</span>
+     <b class="${m.tipo === "gasto" ? "neg" : ""}">${pesos(m.monto)}</b>
+     <button class="sec" data-id="${m.id}">Borrar</button></div>`).join("")
+    : '<p class="mut">Todavía no cargaste nada hoy. Empezá con la primera venta.</p>';
+  $("#cok").textContent = cierre ? `Cierre guardado: contado ${pesos(cierre.contado)}, diferencia ${pesos(cierre.diferencia)}.` : "";
+  difCierre();
+}
+
+function difCierre() {
+  const e = sumar(hoy()).vE, c = num($("#cc").value || 0), d = c - e;
+  $("#cesp").textContent = pesos(e);
+  $("#cdif").textContent = $("#cc").value ? (d === 0 ? "Cuadra justo ✔" : (d > 0 ? "Sobran " : "Faltan ") + pesos(Math.abs(d))) : "";
+}
+$("#cc").oninput = difCierre;
+
+async function guardar(tipo, input) {
+  const monto = num(input.value);
+  if (!(monto > 0)) return alert("Escribí un monto mayor a cero.");
+  try {
+    await addDoc(collection(db, "movimientos"), { tipo, monto, medio: tipo === "venta" ? medio : null, fecha: hoy(), ts: serverTimestamp() });
+    input.value = "";
+  } catch (e) { alert("No se pudo guardar: " + e.message); }
+}
+$("#gv").onclick = () => guardar("venta", $("#vm"));
+$("#gg").onclick = () => guardar("gasto", $("#gm"));
+$("#lista").onclick = e => {
+  const id = e.target.dataset.id;
+  if (id && confirm("¿Borrar este movimiento?")) deleteDoc(doc(db, "movimientos", id));
+};
+$("#gc").onclick = async () => {
+  if (!$("#cc").value) return alert("Escribí el efectivo contado.");
+  const esperado = sumar(hoy()).vE, contado = num($("#cc").value);
+  try { await setDoc(doc(db, "cierres", hoy()), { contado, esperado, diferencia: contado - esperado, ts: serverTimestamp() }); }
+  catch (e) { alert("No se pudo guardar el cierre: " + e.message); }
+};
+
+$$("[data-m]").forEach(b => b.onclick = () => {
+  medio = b.dataset.m;
+  $$("[data-m]").forEach(x => { x.classList.toggle("on", x === b); x.classList.toggle("sec", x !== b); });
+});
+$$(".q").forEach(b => b.onclick = () => $("#vm").value = b.dataset.v);
+$$("nav button").forEach(b => b.onclick = () => {
+  $$("nav button").forEach(x => { x.classList.toggle("on", x === b); x.classList.toggle("sec", x !== b); });
+  ["hoy", "res", "cie"].forEach(t => $("#t-" + t).hidden = t !== b.dataset.t);
+});
+</script>
+</body>
+</html>
